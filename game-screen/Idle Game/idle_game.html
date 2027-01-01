@@ -1,0 +1,864 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Zen+Maru+Gothic:wght@500;700&display=swap" rel="stylesheet">
+    <title>Mine Idle Game - 地下採掘＆放置ゲーム</title>
+    <style>
+        * {
+            box-sizing: border-box;
+            user-select: none;
+        }
+
+        html, body {
+            margin: 0;
+            padding: 0;
+            width: 100%;
+            height: 100%;
+            overflow: hidden;
+            background-color: #0e1320;
+            display: flex;
+            flex-direction: column;
+            font-family: "Zen Maru Gothic", sans-serif;
+            color: #f4f6fb;
+        }
+
+        #top-bar {
+            width: 100%;
+            height: 54px;
+            flex-shrink: 0;
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            padding-right: 12px;
+            background: linear-gradient(90deg, #162447, #1f4068);
+            border-bottom: 3px solid #37f6ad;
+            position: relative;
+            z-index: 20;
+        }
+
+        #status {
+            flex: 1;
+            min-width: 0;
+            height: 100%;
+            display: block;
+            pointer-events: none;
+        }
+
+        #menu-toggle-btn {
+            padding: 7px 14px;
+            border-radius: 8px;
+            border: 2px solid #37f6ad;
+            background: #102038;
+            color: #37f6ad;
+            font-family: inherit;
+            font-size: 13px;
+            font-weight: 700;
+            cursor: pointer;
+            flex-shrink: 0;
+        }
+        #menu-toggle-btn:hover,
+        #menu-toggle-btn.active {
+            background: #37f6ad;
+            color: #06281e;
+        }
+
+        #workspace {
+            flex: 1;
+            min-height: 0;
+            width: 100%;
+            display: flex;
+            position: relative;
+        }
+
+        #main-screen-wrap {
+            flex: 1;
+            min-width: 0;
+            min-height: 0;
+            height: 100%;
+            position: relative;
+            overflow: hidden;
+        }
+
+        #play-layout {
+            display: flex;
+            width: 100%;
+            height: 100%;
+        }
+        #play-layout.hidden {
+            display: none;
+        }
+
+        #play {
+            flex: 1;
+            min-width: 0;
+            height: 100%;
+            display: block;
+            cursor: pointer;
+            touch-action: none;
+        }
+
+        #upgrade-panel {
+            width: 264px;
+            flex-shrink: 0;
+            height: 100%;
+            background: #101928;
+            border-left: 2px solid #37f6ad;
+            padding: 10px;
+            display: flex;
+            flex-direction: column;
+            gap: 6px;
+            overflow-y: auto;
+        }
+
+        .upgrade-panel-title {
+            font-size: 14px;
+            font-weight: 700;
+            color: #37f6ad;
+            text-align: center;
+            padding-bottom: 4px;
+            border-bottom: 1px solid rgba(55, 246, 173, 0.3);
+            flex-shrink: 0;
+        }
+
+        .reincarnate-box {
+            background: linear-gradient(135deg, rgba(171, 71, 188, 0.22), rgba(63, 81, 181, 0.22));
+            border: 1px solid rgba(234, 128, 252, 0.45);
+            border-radius: 10px;
+            padding: 8px;
+            display: flex;
+            flex-direction: column;
+            gap: 6px;
+            flex-shrink: 0;
+        }
+
+        .reincarnate-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            font-size: 11px;
+            color: #f3e5f5;
+        }
+
+        .stardust-badge {
+            color: #ea80fc;
+            font-weight: 700;
+        }
+
+        .reincarnate-btn {
+            display: none;
+            width: 100%;
+            padding: 8px 10px;
+            border-radius: 8px;
+            border: 2px solid #ea80fc;
+            background: #6a1b9a;
+            color: #ffffff;
+            font-family: inherit;
+            font-size: 12px;
+            font-weight: 700;
+            cursor: pointer;
+            transition: transform 0.05s, filter 0.15s;
+        }
+        .reincarnate-btn.visible {
+            display: block;
+        }
+        .reincarnate-btn:hover {
+            filter: brightness(1.15);
+        }
+        .reincarnate-btn:active {
+            transform: scale(0.97);
+        }
+
+        #upgrade-list {
+            display: flex;
+            flex-direction: column;
+            gap: 6px;
+        }
+
+        .upg-btn {
+            width: 100%;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            padding: 8px 10px;
+            border-radius: 8px;
+            border: 2px solid #1c262b;
+            background: #37474f;
+            color: #ffffff;
+            font-family: inherit;
+            font-size: 12px;
+            font-weight: 700;
+            cursor: pointer;
+            transition: transform 0.05s, filter 0.15s;
+            flex-shrink: 0;
+        }
+        .upg-btn:hover:not(:disabled) {
+            filter: brightness(1.12);
+        }
+        .upg-btn:active:not(:disabled) {
+            transform: scale(0.97);
+        }
+        .upg-btn.affordable {
+            border-color: #37f6ad;
+        }
+        .upg-btn.affordable .upg-cost {
+            color: #ffeb3b;
+        }
+        .upg-btn:disabled {
+            background: #263238;
+            color: #90a4ae;
+            cursor: not-allowed;
+        }
+        .upg-info {
+            display: flex;
+            flex-direction: column;
+            align-items: flex-start;
+            gap: 2px;
+        }
+        .upg-sub {
+            font-size: 10px;
+            font-weight: 500;
+            color: #e0f2f1;
+        }
+        .upg-cost {
+            font-size: 12px;
+            color: #b0bec5;
+            white-space: nowrap;
+        }
+
+        /* 星屑強化画面 */
+        #screen-relics {
+            display: none;
+            width: 100%;
+            height: 100%;
+            padding: 24px;
+            background: radial-gradient(circle at top, #2c1849, #110b1f);
+            overflow-y: auto;
+        }
+        #screen-relics.active {
+            display: block;
+        }
+
+        .relic-summary-banner {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 14px;
+            align-items: center;
+            justify-content: space-between;
+            background: rgba(234, 128, 252, 0.1);
+            border: 1px solid rgba(234, 128, 252, 0.4);
+            border-radius: 12px;
+            padding: 14px 18px;
+        }
+        .relic-summary-item {
+            display: flex;
+            flex-direction: column;
+            gap: 2px;
+        }
+        .relic-summary-label {
+            font-size: 12px;
+            color: #d1c4e9;
+        }
+        .relic-summary-val {
+            font-size: 20px;
+            font-weight: 700;
+            color: #ea80fc;
+        }
+
+        .relic-cards-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(230px, 1fr));
+            gap: 14px;
+        }
+
+        .relic-card {
+            background: rgba(255, 255, 255, 0.05);
+            border: 2px solid rgba(234, 128, 252, 0.25);
+            border-radius: 12px;
+            padding: 16px;
+            display: flex;
+            flex-direction: column;
+            justify-content: space-between;
+            gap: 12px;
+        }
+        .relic-card.affordable {
+            border-color: #ea80fc;
+            box-shadow: 0 0 14px rgba(234, 128, 252, 0.2);
+        }
+        .relic-card-title {
+            font-size: 16px;
+            font-weight: 700;
+            color: #f3e5f5;
+            margin-bottom: 4px;
+        }
+        .relic-card-lv {
+            font-size: 12px;
+            color: #ea80fc;
+            font-weight: 700;
+            margin-bottom: 8px;
+        }
+        .relic-card-desc {
+            font-size: 13px;
+            color: #cfd8dc;
+            line-height: 1.5;
+        }
+        .relic-buy-btn {
+            width: 100%;
+            padding: 9px 12px;
+            border-radius: 8px;
+            border: 2px solid #7e57c2;
+            background: #4527a0;
+            color: #ffffff;
+            font-family: inherit;
+            font-size: 13px;
+            font-weight: 700;
+            cursor: pointer;
+        }
+        .relic-buy-btn:hover:not(:disabled) {
+            filter: brightness(1.15);
+        }
+        .relic-buy-btn.affordable {
+            border-color: #ea80fc;
+            background: #7b1fa2;
+        }
+        .relic-buy-btn:disabled {
+            background: #262336;
+            border-color: #3f3654;
+            color: #8c82a3;
+            cursor: not-allowed;
+        }
+
+        #screen-stats {
+            display: none;
+            width: 100%;
+            height: 100%;
+            padding: 24px;
+            background: radial-gradient(circle at top, #1b2845, #0f1626);
+            overflow-y: auto;
+        }
+        #screen-stats.active {
+            display: block;
+        }
+
+        #screen-settings {
+            display: none;
+            width: 100%;
+            height: 100%;
+            padding: 24px;
+            background: radial-gradient(circle at top, #172838, #0e1620);
+            overflow-y: auto;
+        }
+        #screen-settings.active {
+            display: block;
+        }
+
+        .page-inner {
+            max-width: 820px;
+            margin: 0 auto;
+            display: flex;
+            flex-direction: column;
+            gap: 16px;
+        }
+
+        .page-header {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            border-bottom: 2px solid rgba(55, 246, 173, 0.4);
+            padding-bottom: 10px;
+        }
+        .page-header h2 {
+            margin: 0;
+            font-size: 20px;
+            color: #37f6ad;
+        }
+
+        .btn-back-play {
+            padding: 6px 14px;
+            border-radius: 8px;
+            border: 2px solid #37f6ad;
+            background: rgba(55, 246, 173, 0.14);
+            color: #37f6ad;
+            font-family: inherit;
+            font-size: 13px;
+            font-weight: 700;
+            cursor: pointer;
+        }
+        .btn-back-play:hover {
+            background: #37f6ad;
+            color: #06281e;
+        }
+
+        .cards-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+            gap: 14px;
+        }
+
+        .stat-section {
+            background: rgba(255, 255, 255, 0.05);
+            border: 1px solid rgba(255, 255, 255, 0.12);
+            border-radius: 12px;
+            padding: 14px 16px;
+        }
+        .stat-section-title {
+            font-size: 13px;
+            font-weight: 700;
+            color: #90caf9;
+            margin-bottom: 10px;
+        }
+
+        .stat-row {
+            display: flex;
+            justify-content: space-between;
+            align-items: baseline;
+            font-size: 14px;
+            margin-bottom: 7px;
+        }
+        .stat-row:last-child {
+            margin-bottom: 0;
+        }
+        .stat-label { color: #b0bec5; }
+        .stat-val { font-weight: 700; color: #ffffff; }
+        .stat-val.gold { color: #ffeb3b; }
+        .stat-val.mint { color: #37f6ad; }
+        .stat-val.star { color: #ea80fc; }
+
+        .ratio-labels {
+            display: flex;
+            justify-content: space-between;
+            font-size: 13px;
+            margin-bottom: 8px;
+        }
+        .ratio-bar {
+            width: 100%;
+            height: 14px;
+            border-radius: 7px;
+            background: #263238;
+            overflow: hidden;
+            display: flex;
+        }
+        .ratio-click {
+            height: 100%;
+            background: #ffeb3b;
+            transition: width 0.2s;
+        }
+        .ratio-idle {
+            height: 100%;
+            background: #37f6ad;
+            transition: width 0.2s;
+        }
+
+        .setting-row {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            font-size: 14px;
+            margin-bottom: 12px;
+            gap: 12px;
+        }
+        .setting-row:last-child {
+            margin-bottom: 0;
+        }
+        .setting-select {
+            background: #0e1726;
+            color: #ffffff;
+            border: 1px solid #37f6ad;
+            border-radius: 6px;
+            padding: 5px 10px;
+            font-family: inherit;
+            font-size: 13px;
+        }
+        .toggle-btn {
+            padding: 5px 14px;
+            border-radius: 6px;
+            border: 1px solid #546e7a;
+            background: #263238;
+            color: #b0bec5;
+            font-family: inherit;
+            font-size: 13px;
+            font-weight: 700;
+            cursor: pointer;
+        }
+        .toggle-btn.on {
+            background: #37f6ad;
+            color: #06281e;
+            border-color: #37f6ad;
+        }
+
+        .action-row {
+            display: flex;
+            gap: 12px;
+            flex-wrap: wrap;
+        }
+        .btn-save-now {
+            flex: 1;
+            min-width: 160px;
+            padding: 10px;
+            border: 1px solid #37f6ad;
+            border-radius: 8px;
+            background: rgba(55, 246, 173, 0.15);
+            color: #37f6ad;
+            font-family: inherit;
+            font-size: 14px;
+            font-weight: 700;
+            cursor: pointer;
+        }
+        .btn-save-now:hover {
+            background: rgba(55, 246, 173, 0.25);
+        }
+        .btn-reset-danger {
+            flex: 1;
+            min-width: 160px;
+            padding: 10px;
+            border: none;
+            border-radius: 8px;
+            background: #d32f2f;
+            color: #ffffff;
+            font-family: inherit;
+            font-size: 14px;
+            font-weight: 700;
+            cursor: pointer;
+        }
+        .btn-reset-danger:hover {
+            opacity: 0.9;
+        }
+
+        #side-menu {
+            width: 230px;
+            max-width: 75vw;
+            height: 100%;
+            background: #121b2d;
+            border-left: 3px solid #37f6ad;
+            padding: 14px;
+            display: none;
+            flex-direction: column;
+            gap: 10px;
+            overflow-y: auto;
+            flex-shrink: 0;
+            position: relative;
+            z-index: 20;
+        }
+        #side-menu.open {
+            display: flex;
+        }
+        .side-title {
+            font-size: 14px;
+            font-weight: 700;
+            color: #37f6ad;
+            border-bottom: 1px solid rgba(55, 246, 173, 0.35);
+            padding-bottom: 6px;
+        }
+        .side-nav-btn {
+            width: 100%;
+            padding: 9px 11px;
+            border-radius: 8px;
+            border: 1px solid rgba(255, 255, 255, 0.15);
+            background: #1a263d;
+            color: #cfd8dc;
+            font-family: inherit;
+            font-size: 13px;
+            font-weight: 700;
+            text-align: left;
+            cursor: pointer;
+        }
+        .side-nav-btn:hover {
+            background: #233352;
+        }
+        .side-nav-btn.active {
+            background: #37f6ad;
+            color: #06281e;
+            border-color: #37f6ad;
+        }
+
+        #dock {
+            height: 92px;
+            flex-shrink: 0;
+            background-color: #111927;
+            border-top: 3px solid #37f6ad;
+            display: flex;
+            align-items: center;
+            padding: 10px 14px;
+            position: relative;
+            z-index: 10;
+        }
+
+        .info-card {
+            background: rgba(255, 255, 255, 0.06);
+            border: 1px solid rgba(55, 246, 173, 0.35);
+            border-radius: 8px;
+            padding: 8px 14px;
+            font-size: 13px;
+            line-height: 1.55;
+            width: 100%;
+        }
+
+        #offline-modal {
+            display: none;
+            position: fixed;
+            inset: 0;
+            background: rgba(0, 0, 0, 0.72);
+            z-index: 100;
+            align-items: center;
+            justify-content: center;
+        }
+        #offline-modal.show {
+            display: flex;
+        }
+        .modal-card {
+            background: #162447;
+            border: 3px solid #37f6ad;
+            border-radius: 14px;
+            padding: 24px 28px;
+            width: 340px;
+            max-width: 90%;
+            color: #ffffff;
+            text-align: center;
+            box-shadow: 0 12px 32px rgba(0, 0, 0, 0.55);
+        }
+        .modal-card h3 {
+            margin: 0 0 10px 0;
+            font-size: 20px;
+            color: #37f6ad;
+        }
+        .modal-time {
+            font-size: 14px;
+            color: #cfd8dc;
+            margin-bottom: 12px;
+        }
+        .modal-reward {
+            font-size: 26px;
+            font-weight: 700;
+            color: #ffeb3b;
+            background: rgba(0, 0, 0, 0.3);
+            padding: 12px;
+            border-radius: 10px;
+            margin-bottom: 18px;
+        }
+        .btn-claim {
+            width: 100%;
+            padding: 10px;
+            border: none;
+            border-radius: 8px;
+            background: #37f6ad;
+            color: #06281e;
+            font-family: inherit;
+            font-size: 16px;
+            font-weight: 700;
+            cursor: pointer;
+        }
+        .btn-claim:hover { filter: brightness(1.06); }
+    </style>
+</head>
+<body>
+    <div id="top-bar">
+        <canvas id="status"></canvas>
+        <button type="button" id="menu-toggle-btn" class="active">☰ メニュー</button>
+    </div>
+
+    <div id="workspace">
+        <div id="main-screen-wrap">
+            <div id="play-layout">
+                <canvas id="play"></canvas>
+                <div id="upgrade-panel">
+                    <div class="upgrade-panel-title">⬆ アップグレード</div>
+
+                    <div class="reincarnate-box">
+                        <div class="reincarnate-header">
+                            <span>転生 <b id="reincarnation-count-label">0</b>回</span>
+                            <span class="stardust-badge">✦ <span id="stardust-label">0</span></span>
+                        </div>
+                        <button type="button" class="reincarnate-btn" id="btn-reincarnate">
+                            ✨ 転生する
+                        </button>
+                    </div>
+
+                    <div id="upgrade-list"></div>
+                </div>
+            </div>
+
+            <section id="screen-relics">
+                <div class="page-inner">
+                    <div class="page-header">
+                        <h2>✦ 星屑強化</h2>
+                        <button type="button" class="btn-back-play" id="back-from-relics">⛏ ゲーム画面へ戻る</button>
+                    </div>
+
+                    <div class="relic-summary-banner">
+                        <div class="relic-summary-item">
+                            <span class="relic-summary-label">所持星屑</span>
+                            <span class="relic-summary-val" id="relic-stardust-val">0 ✦</span>
+                        </div>
+                        <div class="relic-summary-item">
+                            <span class="relic-summary-label">転生回数</span>
+                            <span class="relic-summary-val" id="relic-reincarnation-val">0 回</span>
+                        </div>
+                        <div class="relic-summary-item">
+                            <span class="relic-summary-label">クリック倍率</span>
+                            <span class="relic-summary-val" id="relic-click-mult-val">×1.00</span>
+                        </div>
+                        <div class="relic-summary-item">
+                            <span class="relic-summary-label">放置倍率</span>
+                            <span class="relic-summary-val" id="relic-idle-mult-val">×1.00</span>
+                        </div>
+                    </div>
+
+                    <div class="relic-cards-grid" id="relic-cards-grid"></div>
+                </div>
+            </section>
+
+            <section id="screen-stats">
+                <div class="page-inner">
+                    <div class="page-header">
+                        <h2>📊 採掘統計</h2>
+                        <button type="button" class="btn-back-play" id="back-from-stats">⛏ ゲーム画面へ戻る</button>
+                    </div>
+
+                    <div class="cards-grid">
+                        <div class="stat-section">
+                            <div class="stat-section-title">総合レコード</div>
+                            <div class="stat-row">
+                                <span class="stat-label">累計獲得金額</span>
+                                <span class="stat-val gold" id="stat-total-earned">$0</span>
+                            </div>
+                            <div class="stat-row">
+                                <span class="stat-label">総クリック回数</span>
+                                <span class="stat-val" id="stat-total-clicks">0 回</span>
+                            </div>
+                            <div class="stat-row">
+                                <span class="stat-label">クリック累計収入</span>
+                                <span class="stat-val gold" id="stat-click-earned">$0</span>
+                            </div>
+                            <div class="stat-row">
+                                <span class="stat-label">放置累計収入</span>
+                                <span class="stat-val mint" id="stat-idle-earned">$0</span>
+                            </div>
+                            <div class="stat-row">
+                                <span class="stat-label">転生回数</span>
+                                <span class="stat-val star" id="stat-reincarnation-count">0 回</span>
+                            </div>
+                            <div class="stat-row">
+                                <span class="stat-label">所持星屑</span>
+                                <span class="stat-val star" id="stat-stardust">0</span>
+                            </div>
+                        </div>
+
+                        <div class="stat-section">
+                            <div class="stat-section-title">階層別・戦力内訳</div>
+                            <div class="stat-row">
+                                <span class="stat-label">B1F 石の鉱山</span>
+                                <span class="stat-val mint" id="stat-b1-rate">+$0/秒</span>
+                            </div>
+                            <div class="stat-row">
+                                <span class="stat-label">B2F 鉄の鉱山</span>
+                                <span class="stat-val mint" id="stat-b2-rate">+$0/秒</span>
+                            </div>
+                            <div class="stat-row">
+                                <span class="stat-label">B3F 金の鉱山</span>
+                                <span class="stat-val mint" id="stat-b3-rate">+$0/秒</span>
+                            </div>
+                            <div class="stat-row">
+                                <span class="stat-label">B4F ダイヤの鉱山</span>
+                                <span class="stat-val mint" id="stat-b4-rate">+$0/秒</span>
+                            </div>
+                            <div class="stat-row">
+                                <span class="stat-label">B5F ルビーの鉱山</span>
+                                <span class="stat-val mint" id="stat-b5-rate">+$0/秒</span>
+                            </div>
+                            <div class="stat-row">
+                                <span class="stat-label">B6F 神話の鉱山</span>
+                                <span class="stat-val mint" id="stat-b6-rate">+$0/秒</span>
+                            </div>
+                            <div class="stat-row">
+                                <span class="stat-label">ツルハシレベル</span>
+                                <span class="stat-val" id="stat-pickaxe-lv">Lv.1</span>
+                            </div>
+                            <div class="stat-row">
+                                <span class="stat-label">次の強化まで</span>
+                                <span class="stat-val" id="stat-next-upgrade">-</span>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="stat-section">
+                        <div class="stat-section-title">作業 vs 放置 収入比率</div>
+                        <div class="ratio-labels">
+                            <span id="ratio-click-label" style="color:#ffeb3b;">作業 50%</span>
+                            <span id="ratio-idle-label" style="color:#37f6ad;">放置 50%</span>
+                        </div>
+                        <div class="ratio-bar">
+                            <div class="ratio-click" id="ratio-click-bar" style="width:50%;"></div>
+                            <div class="ratio-idle" id="ratio-idle-bar" style="width:50%;"></div>
+                        </div>
+                    </div>
+                </div>
+            </section>
+
+            <section id="screen-settings">
+                <div class="page-inner">
+                    <div class="page-header">
+                        <h2>⚙ 設定画面</h2>
+                        <button type="button" class="btn-back-play" id="back-from-settings">⛏ ゲーム画面へ戻る</button>
+                    </div>
+
+                    <div class="stat-section">
+                        <div class="stat-section-title">ゲーム設定</div>
+                        <div class="setting-row">
+                            <span>オフライン放置報酬</span>
+                            <button type="button" class="toggle-btn on" id="toggle-offline">ON</button>
+                        </div>
+                        <div class="setting-row">
+                            <span>金額の省略表示 (K/M)</span>
+                            <button type="button" class="toggle-btn" id="toggle-short-num">OFF</button>
+                        </div>
+                        <div class="setting-row">
+                            <span>自動セーブ間隔</span>
+                            <select class="setting-select" id="select-save-interval">
+                                <option value="5">5秒</option>
+                                <option value="15">15秒</option>
+                                <option value="30">30秒</option>
+                            </select>
+                        </div>
+                    </div>
+
+                    <div class="stat-section">
+                        <div class="stat-section-title">データ管理</div>
+                        <div class="action-row">
+                            <button type="button" class="btn-save-now" id="btn-manual-save">今すぐセーブ</button>
+                            <button type="button" class="btn-reset-danger" id="btn-reset-game">データをリセット</button>
+                        </div>
+                    </div>
+                </div>
+            </section>
+        </div>
+
+        <aside id="side-menu" class="open">
+            <div class="side-title">メニュー</div>
+            <button type="button" class="side-nav-btn active" id="side-btn-play">⛏ ゲーム画面</button>
+            <button type="button" class="side-nav-btn" id="side-btn-relics">✦ 星屑強化</button>
+            <button type="button" class="side-nav-btn" id="side-btn-stats">📊 統計画面</button>
+            <button type="button" class="side-nav-btn" id="side-btn-settings">⚙ 設定画面</button>
+        </aside>
+    </div>
+
+    <div id="dock">
+        <div class="info-card">
+            <b>あそびかた：</b>各階層の岩をクリックして採掘し、右側から強化や鉱山開放を行います。累計$150,000以上かつB5Fルビー開放で転生ボタンが出現し、メニューの「星屑強化」から恒久強化ができます。
+        </div>
+    </div>
+
+    <div id="offline-modal">
+        <div class="modal-card">
+            <h3>おかえりなさい！</h3>
+            <div class="modal-time" id="offline-time-text"></div>
+            <div class="modal-reward" id="offline-reward-text"></div>
+            <button type="button" class="btn-claim" id="btn-claim-offline">受け取る</button>
+        </div>
+    </div>
+
+    <script src="idlegame.js"></script>
+</body>
+</html>
