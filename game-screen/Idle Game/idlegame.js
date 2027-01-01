@@ -9,27 +9,44 @@ const Pctx = Pcanvas.getContext("2d");
 
 const playLayout = document.getElementById("play-layout");
 const upgradeListEl = document.getElementById("upgrade-list");
-const relicCardsGridEl = document.getElementById("relic-cards-grid");
+const treeCanvasWrapEl = document.getElementById("tree-canvas-wrap");
+const treeLinesSvgEl = document.getElementById("tree-lines-svg");
 
+const inspectorTitleEl = document.getElementById("inspector-title");
+const inspectorDescEl = document.getElementById("inspector-desc");
+const inspectorActionBtn = document.getElementById("inspector-action-btn");
+
+const btnProspect = document.getElementById("btn-prospect");
 const btnReincarnate = document.getElementById("btn-reincarnate");
 const reincarnationCountLabel = document.getElementById("reincarnation-count-label");
 const stardustLabel = document.getElementById("stardust-label");
 
 const screenRelics = document.getElementById("screen-relics");
+const screenMinerals = document.getElementById("screen-minerals");
 const screenStats = document.getElementById("screen-stats");
 const screenSettings = document.getElementById("screen-settings");
+const screenHelp = document.getElementById("screen-help");
+
+const helpTabMining = document.getElementById("help-tab-mining");
+const helpTabReincarnate = document.getElementById("help-tab-reincarnate");
+const helpPanelMining = document.getElementById("help-panel-mining");
+const helpPanelReincarnate = document.getElementById("help-panel-reincarnate");
 
 const sideMenu = document.getElementById("side-menu");
 const menuToggleBtn = document.getElementById("menu-toggle-btn");
 
 const sideBtnPlay = document.getElementById("side-btn-play");
 const sideBtnRelics = document.getElementById("side-btn-relics");
+const sideBtnMinerals = document.getElementById("side-btn-minerals");
 const sideBtnStats = document.getElementById("side-btn-stats");
 const sideBtnSettings = document.getElementById("side-btn-settings");
+const sideBtnHelp = document.getElementById("side-btn-help");
 
 const backFromRelicsBtn = document.getElementById("back-from-relics");
+const backFromMineralsBtn = document.getElementById("back-from-minerals");
 const backFromStatsBtn = document.getElementById("back-from-stats");
 const backFromSettingsBtn = document.getElementById("back-from-settings");
+const backFromHelpBtn = document.getElementById("back-from-help");
 
 const offlineModal = document.getElementById("offline-modal");
 const offlineTimeText = document.getElementById("offline-time-text");
@@ -50,28 +67,61 @@ function resizeCanvases() {
 window.addEventListener("resize", resizeCanvases);
 resizeCanvases();
 
+function isRelicMenuUnlocked() {
+    return state.reincarnationCount >= 1;
+}
+
+function syncMenuLockState() {
+    const unlocked = isRelicMenuUnlocked();
+    sideBtnRelics.disabled = !unlocked;
+    sideBtnRelics.textContent = unlocked ? "✦ 星屑ツリー" : "🔒 星屑ツリー（ロック中）";
+    if (!unlocked && currentMainScreen === "relics") {
+        setMainScreen("play");
+    }
+}
+
 function setMainScreen(screenName) {
+    if (screenName === "relics" && !isRelicMenuUnlocked()) {
+        return;
+    }
     currentMainScreen = screenName;
 
     playLayout.classList.toggle("hidden", screenName !== "play");
     screenRelics.classList.toggle("active", screenName === "relics");
+    screenMinerals.classList.toggle("active", screenName === "minerals");
     screenStats.classList.toggle("active", screenName === "stats");
     screenSettings.classList.toggle("active", screenName === "settings");
+    screenHelp.classList.toggle("active", screenName === "help");
 
     sideBtnPlay.classList.toggle("active", screenName === "play");
     sideBtnRelics.classList.toggle("active", screenName === "relics");
+    sideBtnMinerals.classList.toggle("active", screenName === "minerals");
     sideBtnStats.classList.toggle("active", screenName === "stats");
     sideBtnSettings.classList.toggle("active", screenName === "settings");
+    sideBtnHelp.classList.toggle("active", screenName === "help");
 
     if (screenName === "play") {
         resizeCanvases();
         updateUpgradePanel();
     } else if (screenName === "relics") {
         updateRelicScreen();
+    } else if (screenName === "minerals") {
+        updateMineralsScreen();
     } else if (screenName === "stats") {
         updateStatsScreen();
     }
 }
+
+function setHelpTab(tabName) {
+    const isMining = tabName === "mining";
+    helpTabMining.classList.toggle("active", isMining);
+    helpTabReincarnate.classList.toggle("active", !isMining);
+    helpPanelMining.classList.toggle("active", isMining);
+    helpPanelReincarnate.classList.toggle("active", !isMining);
+}
+
+helpTabMining.addEventListener("click", () => setHelpTab("mining"));
+helpTabReincarnate.addEventListener("click", () => setHelpTab("reincarnate"));
 
 function toggleSideMenu() {
     isMenuOpen = !isMenuOpen;
@@ -82,12 +132,16 @@ function toggleSideMenu() {
 
 sideBtnPlay.addEventListener("click", () => setMainScreen("play"));
 sideBtnRelics.addEventListener("click", () => setMainScreen("relics"));
+sideBtnMinerals.addEventListener("click", () => setMainScreen("minerals"));
 sideBtnStats.addEventListener("click", () => setMainScreen("stats"));
 sideBtnSettings.addEventListener("click", () => setMainScreen("settings"));
+sideBtnHelp.addEventListener("click", () => setMainScreen("help"));
 
 backFromRelicsBtn.addEventListener("click", () => setMainScreen("play"));
+backFromMineralsBtn.addEventListener("click", () => setMainScreen("play"));
 backFromStatsBtn.addEventListener("click", () => setMainScreen("play"));
 backFromSettingsBtn.addEventListener("click", () => setMainScreen("play"));
+backFromHelpBtn.addEventListener("click", () => setMainScreen("play"));
 menuToggleBtn.addEventListener("click", toggleSideMenu);
 
 window.addEventListener("keydown", (e) => {
@@ -317,10 +371,138 @@ const FLOORS = [
 ];
 
 // ==========================================
+// 30階層 星屑ツリー定義（アイコンのみ・線で接続・途中複数獲得・最終30階層は1つだけの炉心）
+// ==========================================
+function build30TierRelicTree() {
+    // 各階層のX座標パターン（1個 / 2個 / 3個で変化）
+    const patterns = {
+        1: [270],
+        2: [165, 375],
+        3: [110, 270, 430]
+    };
+    const tierCounts = [
+        1, 2, 1, 3, 2,
+        1, 3, 2, 1, 2,
+        3, 1, 2, 3, 1,
+        2, 3, 2, 1, 3,
+        2, 1, 3, 2, 1,
+        3, 2, 3, 2, 1 // 30階層目は1つだけ
+    ];
+
+    const nodes = [];
+    const yStep = 82;
+    const yStart = 55;
+
+    for (let t = 1; t <= 30; t++) {
+        const count = tierCounts[t - 1];
+        const xs = patterns[count];
+        const y = yStart + (t - 1) * yStep;
+
+        for (let c = 0; c < count; c++) {
+            const id = `n_${t}_${c}`;
+            const x = xs[c];
+
+            // 親ノードの決定
+            let parents = [];
+            if (t > 1) {
+                const prevNodes = nodes.filter((n) => n.tier === t - 1);
+                if (prevNodes.length === 1) {
+                    parents = [prevNodes[0].id];
+                } else if (count === 1) {
+                    parents = prevNodes.map((n) => n.id);
+                } else {
+                    const mappedIdx = Math.min(prevNodes.length - 1, Math.floor((c / count) * prevNodes.length));
+                    parents = [prevNodes[mappedIdx].id];
+                }
+            }
+
+            // ノードの種類・獲得星屑・コスト設定
+            let icon = "⛏";
+            let name = `採掘共鳴 ${t}-${c + 1}`;
+            let desc = "クリック収入を +25% 強化します。";
+            let kind = "click";
+            let cost = 1 + Math.floor(t / 6);
+            let grantStardust = 0;
+            let isCore = false;
+
+            if (t === 30) {
+                icon = "🌌";
+                name = "星界の炉心";
+                desc = "最深30階層の特殊要素。星屑を注いで炉心レベルを上げると全クリック＆全放置収入が ×1.5 倍ずつ増幅します。";
+                kind = "core";
+                cost = 3;
+                isCore = true;
+            } else if (t === 4 && c === 1) {
+                icon = "✦";
+                name = "星屑の種（+1）";
+                desc = "途中の星屑ノード。解放時に星屑を 1個 獲得します。";
+                kind = "grant";
+                cost = 1;
+                grantStardust = 1;
+            } else if (t === 8 && c === 0) {
+                icon = "💫";
+                name = "星屑の群れ（+3）";
+                desc = "途中の星屑ノード。解放時に星屑を 3個 まとめて獲得します。";
+                kind = "grant";
+                cost = 2;
+                grantStardust = 3;
+            } else if (t === 14 && c === 1) {
+                icon = "🌟";
+                name = "星屑の奔流（+5）";
+                desc = "途中の星屑ノード。解放時に星屑を 5個 まとめて獲得します。";
+                kind = "grant";
+                cost = 3;
+                grantStardust = 5;
+            } else if (t === 21 && c === 0) {
+                icon = "☄️";
+                name = "流星コア（+4）";
+                desc = "途中の星屑ノード。解放時に星屑を 4個 まとめて獲得します。";
+                kind = "grant";
+                cost = 4;
+                grantStardust = 4;
+            } else if (t === 26 && c === 1) {
+                icon = "🔆";
+                name = "超新星の残滓（+6）";
+                desc = "途中の星屑ノード。解放時に星屑を 6個 まとめて獲得します。";
+                kind = "grant";
+                cost = 5;
+                grantStardust = 6;
+            } else if ((t + c) % 2 === 1) {
+                icon = "⚙️";
+                name = `導管増幅 ${t}-${c + 1}`;
+                desc = "全階層の放置収入を +25% 強化します。";
+                kind = "idle";
+            }
+
+            nodes.push({
+                id,
+                tier: t,
+                x,
+                y,
+                icon,
+                name,
+                desc,
+                kind,
+                cost,
+                grantStardust,
+                isCore,
+                parents
+            });
+        }
+    }
+
+    return nodes;
+}
+
+const RELIC_NODES = build30TierRelicTree();
+const RELIC_NODE_MAP = Object.fromEntries(RELIC_NODES.map((n) => [n.id, n]));
+
+// ==========================================
 // ゲーム状態 & セーブ機能
 // ==========================================
 const REINCARNATE_MIN_EARNED = 150000;
 const REINCARNATE_REQUIRED_FLOOR_KEY = "rubyMineOpen";
+const PROSPECT_COOLDOWN_SEC = 20;
 
 const defaultState = {
     money: 150,
@@ -342,13 +524,23 @@ const defaultState = {
     rubyKushaCount: 0,
     mythrilKushaCount: 0,
     pickaxeLevel: 1,
+    minerals: {
+        stone: 0,
+        iron: 0,
+        gold: 0,
+        diamond: 0,
+        ruby: 0,
+        mythril: 0
+    },
+    forgeLevels: {
+        pickaxeMod: 0,
+        kushaGear: 0
+    },
+    prospectCooldown: 0,
     reincarnationCount: 0,
     stardust: 0,
-    relicUpgrades: {
-        clickLv: 0,
-        idleLv: 0,
-        startMoneyLv: 0
-    },
+    unlockedRelicNodes: {},
+    coreRank: 0,
     lastSaveTime: Date.now(),
     settings: {
         offlineEnabled: true,
@@ -361,25 +553,35 @@ const savedRaw = JSON.parse(localStorage.getItem("mine_idle_save"));
 let state = {
     ...defaultState,
     ...(savedRaw || {}),
-    relicUpgrades: {
-        ...defaultState.relicUpgrades,
-        ...((savedRaw && savedRaw.relicUpgrades) || {})
+    minerals: {
+        ...defaultState.minerals,
+        ...((savedRaw && savedRaw.minerals) || {})
+    },
+    forgeLevels: {
+        ...defaultState.forgeLevels,
+        ...((savedRaw && savedRaw.forgeLevels) || {})
+    },
+    unlockedRelicNodes: {
+        ...defaultState.unlockedRelicNodes,
+        ...((savedRaw && savedRaw.unlockedRelicNodes) || {})
     },
     settings: {
-        ...defaultState.settings,
-        ...((savedRaw && savedRaw.settings) || {})
+        offlineEnabled: true,
+        saveIntervalSec: 5
     }
 };
 
+let selectedRelicNodeId = "n_1_0";
+
 function formatMoney(num) {
-    const n = Math.floor(num);
-    if (!state.settings.shortNumbers) {
+    const n = Math.max(0, Math.floor(num));
+    if (n <= 999999999) {
         return `$${n.toLocaleString()}`;
     }
-    if (n >= 1e9) return `$${(n / 1e9).toFixed(2)}B`;
-    if (n >= 1e6) return `$${(n / 1e6).toFixed(2)}M`;
-    if (n >= 1e3) return `$${(n / 1e3).toFixed(1)}K`;
-    return `$${n.toLocaleString()}`;
+    const exp = Math.floor(Math.log10(n));
+    const mantissa = n / Math.pow(10, exp);
+    const mantissaStr = Number(mantissa.toFixed(2)).toString();
+    return `$${mantissaStr}e${exp}`;
 }
 
 function saveGame() {
@@ -402,13 +604,18 @@ function resetGame() {
         state = {
             ...defaultState,
             lastSaveTime: Date.now(),
-            relicUpgrades: { ...defaultState.relicUpgrades },
+            minerals: { ...defaultState.minerals },
+            forgeLevels: { ...defaultState.forgeLevels },
+            unlockedRelicNodes: {},
             settings: { ...defaultState.settings }
         };
+        selectedRelicNodeId = "n_1_0";
         syncSettingsUI();
+        syncMenuLockState();
         saveGame();
         updateUpgradePanel();
         updateRelicScreen();
+        updateMineralsScreen();
     }
 }
 
@@ -417,7 +624,6 @@ function toggleSetting(key) {
     syncSettingsUI();
     saveGame();
     updateUpgradePanel();
-    updateRelicScreen();
 }
 
 function changeSaveInterval(val) {
@@ -430,15 +636,12 @@ function syncSettingsUI() {
     offBtn.textContent = state.settings.offlineEnabled ? "ON" : "OFF";
     offBtn.classList.toggle("on", state.settings.offlineEnabled);
 
-    const shortBtn = document.getElementById("toggle-short-num");
-    shortBtn.textContent = state.settings.shortNumbers ? "ON" : "OFF";
-    shortBtn.classList.toggle("on", state.settings.shortNumbers);
-
     document.getElementById("select-save-interval").value = String(state.settings.saveIntervalSec);
 }
 
 document.getElementById("toggle-offline").addEventListener("click", () => toggleSetting("offlineEnabled"));
-document.getElementById("toggle-short-num").addEventListener("click", () => toggleSetting("shortNumbers"));
+
+document.getElementById("toggle-offline").addEventListener("click", () => toggleSetting("offlineEnabled"));
 document.getElementById("select-save-interval").addEventListener("change", (e) => changeSaveInterval(e.target.value));
 document.getElementById("btn-manual-save").addEventListener("click", manualSave);
 document.getElementById("btn-reset-game").addEventListener("click", resetGame);
@@ -450,18 +653,159 @@ let floorShakes = FLOORS.map(() => 0);
 let animTime = 0;
 
 // ==========================================
-// 転生＆星屑倍率計算
+// 鉱脈発掘（お金を増やす手段）
 // ==========================================
+function getProspectReward() {
+    const base = Math.max(80, Math.floor(getIncomePerSec() * 8));
+    return Math.floor(base * getClickMultiplierFromRelics());
+}
+
+btnProspect.addEventListener("click", () => {
+    if (state.prospectCooldown > 0) return;
+    const reward = getProspectReward();
+    state.money += reward;
+    state.totalEarned += reward;
+    state.clickEarned += reward;
+    state.prospectCooldown = PROSPECT_COOLDOWN_SEC;
+    saveGame();
+    updateUpgradePanel();
+});
+
+// ==========================================
+// 鉱物＆精錬所（お金に変換せず保持・別用途に消費）
+// ==========================================
+function addMineralForFloor(floor, amount) {
+    state.minerals[floor.id] = (state.minerals[floor.id] || 0) + amount;
+}
+
+function getPickaxeModCost() {
+    const lv = state.forgeLevels.pickaxeMod || 0;
+    return {
+        stone: 15 + lv * 15,
+        iron: 5 + lv * 8
+    };
+}
+
+function getKushaGearCost() {
+    const lv = state.forgeLevels.kushaGear || 0;
+    return {
+        iron: 12 + lv * 12,
+        gold: 5 + lv * 6
+    };
+}
+
+function canAffordMineralCost(costObj) {
+    return Object.entries(costObj).every(([mId, req]) => (state.minerals[mId] || 0) >= req);
+}
+
+function payMineralCost(costObj) {
+    Object.entries(costObj).forEach(([mId, req]) => {
+        state.minerals[mId] = (state.minerals[mId] || 0) - req;
+    });
+}
+
+function initMineralsScreen() {
+    const stockGrid = document.getElementById("mineral-stock-grid");
+    stockGrid.innerHTML = "";
+    FLOORS.forEach((f) => {
+        const card = document.createElement("div");
+        card.className = "mineral-stock-card";
+        card.innerHTML = `
+            <div class="mineral-stock-name">${f.shortName}鉱物</div>
+            <div class="mineral-stock-val" id="mineral-val-${f.id}">0</div>
+        `;
+        stockGrid.appendChild(card);
+    });
+
+    const forgeGrid = document.getElementById("forge-cards-grid");
+    forgeGrid.innerHTML = `
+        <div class="forge-card">
+            <div>
+                <div class="forge-card-title">⛏ ツルハシ鉱物改造</div>
+                <div class="forge-card-lv" id="forge-pick-lv">Lv.0</div>
+                <div class="forge-card-desc">石と鉄の鉱物を消費し、基礎クリック力を +8 強化します。</div>
+            </div>
+            <button type="button" class="forge-btn" id="btn-forge-pick"></button>
+        </div>
+        <div class="forge-card">
+            <div>
+                <div class="forge-card-title">🦺 クーシャ鉱物装備</div>
+                <div class="forge-card-lv" id="forge-kusha-lv">Lv.0</div>
+                <div class="forge-card-desc">鉄と金の鉱物を消費し、全クーシャの放置収入を +20% 強化します。</div>
+            </div>
+            <button type="button" class="forge-btn" id="btn-forge-kusha"></button>
+        </div>
+    `;
+
+    document.getElementById("btn-forge-pick").addEventListener("click", () => {
+        const cost = getPickaxeModCost();
+        if (!canAffordMineralCost(cost)) return;
+        payMineralCost(cost);
+        state.forgeLevels.pickaxeMod = (state.forgeLevels.pickaxeMod || 0) + 1;
+        state.clickPower += 8;
+        saveGame();
+        updateMineralsScreen();
+    });
+
+    document.getElementById("btn-forge-kusha").addEventListener("click", () => {
+        const cost = getKushaGearCost();
+        if (!canAffordMineralCost(cost)) return;
+        payMineralCost(cost);
+        state.forgeLevels.kushaGear = (state.forgeLevels.kushaGear || 0) + 1;
+        saveGame();
+        updateMineralsScreen();
+    });
+}
+
+function updateMineralsScreen() {
+    if (currentMainScreen !== "minerals") return;
+
+    FLOORS.forEach((f) => {
+        const el = document.getElementById(`mineral-val-${f.id}`);
+        if (el) el.textContent = String(Math.floor(state.minerals[f.id] || 0));
+    });
+
+    const pLv = state.forgeLevels.pickaxeMod || 0;
+    const pCost = getPickaxeModCost();
+    const pBtn = document.getElementById("btn-forge-pick");
+    document.getElementById("forge-pick-lv").textContent = `Lv.${pLv}`;
+    pBtn.disabled = !canAffordMineralCost(pCost);
+    pBtn.textContent = `精錬（石${pCost.stone} / 鉄${pCost.iron}）`;
+
+    const kLv = state.forgeLevels.kushaGear || 0;
+    const kCost = getKushaGearCost();
+    const kBtn = document.getElementById("btn-forge-kusha");
+    document.getElementById("forge-kusha-lv").textContent = `Lv.${kLv}（×${(1 + kLv * 0.2).toFixed(2)}）`;
+    kBtn.disabled = !canAffordMineralCost(kCost);
+    kBtn.textContent = `精錬（鉄${kCost.iron} / 金${kCost.gold}）`;
+}
+
+// ==========================================
+// 転生＆30階層星屑ツリー計算
+// ==========================================
+function getCoreMultiplier() {
+    return Math.pow(1.5, state.coreRank || 0);
+}
+
 function getClickMultiplierFromRelics() {
-    return 1 + state.relicUpgrades.clickLv * 0.35;
+    let clickBonus = 0;
+    RELIC_NODES.forEach((n) => {
+        if (n.kind === "click" && state.unlockedRelicNodes[n.id]) {
+            clickBonus += 0.25;
+        }
+    });
+    return (1 + clickBonus) * getCoreMultiplier();
 }
 
 function getIdleMultiplierFromRelics() {
-    return 1 + state.relicUpgrades.idleLv * 0.35;
-}
-
-function getStartingMoneyFromRelics() {
-    return 150 + state.relicUpgrades.startMoneyLv * 500;
+    let idleBonus = 0;
+    RELIC_NODES.forEach((n) => {
+        if (n.kind === "idle" && state.unlockedRelicNodes[n.id]) {
+            idleBonus += 0.25;
+        }
+    });
+    const gearMult = 1 + (state.forgeLevels.kushaGear || 0) * 0.2;
+    return (1 + idleBonus) * gearMult * getCoreMultiplier();
 }
 
 function canReincarnate() {
@@ -474,13 +818,18 @@ function canReincarnate() {
 function getReincarnationReward() {
     if (!canReincarnate()) return 0;
 
+    // 最初は星屑を1個しか獲得できない
+    if (state.reincarnationCount === 0) {
+        return 1;
+    }
+
     let highestFloorBonus = 0;
     FLOORS.forEach((f, idx) => {
-        if (state[f.openKey]) highestFloorBonus = idx + 1;
+        if (state[f.openKey]) highestFloorBonus = Math.max(0, idx - 2);
     });
 
     const excessEarned = Math.max(0, state.totalEarned - REINCARNATE_MIN_EARNED);
-    const earnedPart = Math.floor(Math.sqrt(excessEarned / 120000));
+    const earnedPart = Math.floor(Math.sqrt(excessEarned / 180000));
     return Math.max(1, earnedPart + highestFloorBonus);
 }
 
@@ -489,21 +838,21 @@ function performReincarnate() {
     if (!canReincarnate() || gain <= 0) return;
 
     const ok = confirm(
-        `転生を実行しますか？\n現在の進行度と所持金をリセットし、星屑 +${gain} を獲得します（星屑強化は維持されます）。`
+        `転生を実行しますか？\n現在の進行度と所持金をリセットし、星屑 +${gain} を獲得します（星屑ツリー・炉心・鉱物は維持されます）。`
     );
     if (!ok) return;
 
     state.stardust += gain;
     state.reincarnationCount += 1;
 
-    state.money = getStartingMoneyFromRelics();
+    state.money = 150;
     state.stoneMineOpen = false;
     state.ironMineOpen = false;
     state.goldMineOpen = false;
     state.diamondMineOpen = false;
     state.rubyMineOpen = false;
     state.mythrilMineOpen = false;
-    state.clickPower = 5;
+    state.clickPower = 5 + (state.forgeLevels.pickaxeMod || 0) * 8;
     state.kushaCount = 0;
     state.ironKushaCount = 0;
     state.goldKushaCount = 0;
@@ -512,6 +861,7 @@ function performReincarnate() {
     state.mythrilKushaCount = 0;
     state.pickaxeLevel = 1;
 
+    syncMenuLockState();
     saveGame();
     updateUpgradePanel();
     updateRelicScreen();
@@ -519,106 +869,126 @@ function performReincarnate() {
 
 btnReincarnate.addEventListener("click", performReincarnate);
 
-function getRelicUpgradeItems() {
-    const clickCost = 2 + state.relicUpgrades.clickLv * 3;
-    const idleCost = 2 + state.relicUpgrades.idleLv * 3;
-    const startCost = 3 + state.relicUpgrades.startMoneyLv * 4;
-
-    return [
-        {
-            title: "星辰のツルハシ",
-            level: state.relicUpgrades.clickLv,
-            desc: `クリック収入を恒久的に +35% 強化（現在 ×${getClickMultiplierFromRelics().toFixed(2)}）`,
-            cost: clickCost,
-            action: () => {
-                if (state.stardust >= clickCost) {
-                    state.stardust -= clickCost;
-                    state.relicUpgrades.clickLv += 1;
-                }
-            }
-        },
-        {
-            title: "古代の導管",
-            level: state.relicUpgrades.idleLv,
-            desc: `全階層の放置収入を恒久的に +35% 強化（現在 ×${getIdleMultiplierFromRelics().toFixed(2)}）`,
-            cost: idleCost,
-            action: () => {
-                if (state.stardust >= idleCost) {
-                    state.stardust -= idleCost;
-                    state.relicUpgrades.idleLv += 1;
-                }
-            }
-        },
-        {
-            title: "先駆の資金",
-            level: state.relicUpgrades.startMoneyLv,
-            desc: `転生直後の所持金を +$500 増加（現在 ${formatMoney(getStartingMoneyFromRelics())}）`,
-            cost: startCost,
-            action: () => {
-                if (state.stardust >= startCost) {
-                    state.stardust -= startCost;
-                    state.relicUpgrades.startMoneyLv += 1;
-                }
-            }
-        }
-    ];
+function isRelicNodeAvailable(node) {
+    if (node.parents.length === 0) return true;
+    return node.parents.some((pid) => Boolean(state.unlockedRelicNodes[pid]));
 }
 
-let relicCardElements = [];
+function getRelicNodeCost(node) {
+    if (node.isCore) {
+        return node.cost + (state.coreRank || 0) * 2;
+    }
+    return node.cost;
+}
 
-function initRelicScreen() {
-    relicCardsGridEl.innerHTML = "";
-    relicCardElements = [];
-    const items = getRelicUpgradeItems();
+const relicBtnMap = {};
 
-    items.forEach((_, idx) => {
-        const card = document.createElement("div");
-        card.className = "relic-card";
-        card.innerHTML = `
-            <div>
-                <div class="relic-card-title"></div>
-                <div class="relic-card-lv"></div>
-                <div class="relic-card-desc"></div>
-            </div>
-            <button type="button" class="relic-buy-btn"></button>
-        `;
-        const btn = card.querySelector(".relic-buy-btn");
-        btn.addEventListener("click", () => {
-            const currentItems = getRelicUpgradeItems();
-            if (currentItems[idx]) {
-                currentItems[idx].action();
-                saveGame();
-                updateRelicScreen();
-            }
+function initRelicTreeUI() {
+    treeCanvasWrapEl.querySelectorAll(".tree-icon-btn").forEach((el) => el.remove());
+    treeLinesSvgEl.innerHTML = "";
+
+    RELIC_NODES.forEach((node) => {
+        node.parents.forEach((pid) => {
+            const pNode = RELIC_NODE_MAP[pid];
+            if (!pNode) return;
+            const line = document.createElementNS("http://www.w3.org/2000/svg", "line");
+            line.setAttribute("x1", String(pNode.x));
+            line.setAttribute("y1", String(pNode.y));
+            line.setAttribute("x2", String(node.x));
+            line.setAttribute("y2", String(node.y));
+            line.setAttribute("stroke", "rgba(234, 128, 252, 0.45)");
+            line.setAttribute("stroke-width", "3");
+            treeLinesSvgEl.appendChild(line);
         });
-        relicCardsGridEl.appendChild(card);
-        relicCardElements.push({ card, btn });
+    });
+
+    RELIC_NODES.forEach((node) => {
+        const btn = document.createElement("button");
+        btn.type = "button";
+        btn.className = "tree-icon-btn" + (node.isCore ? " core-node" : "");
+        btn.style.left = `${node.x}px`;
+        btn.style.top = `${node.y}px`;
+        btn.textContent = node.icon;
+        btn.setAttribute("aria-label", node.name);
+
+        btn.addEventListener("click", () => {
+            selectedRelicNodeId = node.id;
+            updateRelicScreen();
+        });
+
+        treeCanvasWrapEl.appendChild(btn);
+        relicBtnMap[node.id] = btn;
+    });
+
+    inspectorActionBtn.addEventListener("click", () => {
+        const node = RELIC_NODE_MAP[selectedRelicNodeId];
+        if (!node || !isRelicNodeAvailable(node)) return;
+
+        const cost = getRelicNodeCost(node);
+        if (state.stardust < cost) return;
+
+        if (node.isCore) {
+            state.stardust -= cost;
+            state.coreRank = (state.coreRank || 0) + 1;
+        } else {
+            if (state.unlockedRelicNodes[node.id]) return;
+            state.stardust -= cost;
+            state.unlockedRelicNodes[node.id] = true;
+            if (node.grantStardust > 0) {
+                state.stardust += node.grantStardust;
+            }
+        }
+
+        saveGame();
+        updateRelicScreen();
     });
 }
 
 function updateRelicScreen() {
     if (currentMainScreen !== "relics") return;
 
-    document.getElementById("relic-stardust-val").textContent = `${state.stardust} ✦`;
-    document.getElementById("relic-reincarnation-val").textContent = `${state.reincarnationCount} 回`;
-    document.getElementById("relic-click-mult-val").textContent = `×${getClickMultiplierFromRelics().toFixed(2)}`;
-    document.getElementById("relic-idle-mult-val").textContent = `×${getIdleMultiplierFromRelics().toFixed(2)}`;
+    document.getElementById("relic-stardust-val").textContent = String(state.stardust);
+    document.getElementById("relic-reincarnation-val").textContent = String(state.reincarnationCount);
+    document.getElementById("relic-core-val").textContent = `Lv.${state.coreRank || 0} (×${getCoreMultiplier().toFixed(2)})`;
 
-    const items = getRelicUpgradeItems();
-    items.forEach((item, idx) => {
-        const ref = relicCardElements[idx];
-        if (!ref) return;
-        const canAfford = state.stardust >= item.cost;
+    RELIC_NODES.forEach((node) => {
+        const btn = relicBtnMap[node.id];
+        if (!btn) return;
+        const available = isRelicNodeAvailable(node);
+        const owned = node.isCore ? (state.coreRank || 0) > 0 : Boolean(state.unlockedRelicNodes[node.id]);
+        const cost = getRelicNodeCost(node);
+        const canAfford = available && state.stardust >= cost && (node.isCore || !owned);
 
-        ref.card.classList.toggle("affordable", canAfford);
-        ref.card.querySelector(".relic-card-title").textContent = item.title;
-        ref.card.querySelector(".relic-card-lv").textContent = `Lv.${item.level}`;
-        ref.card.querySelector(".relic-card-desc").textContent = item.desc;
-
-        ref.btn.disabled = !canAfford;
-        ref.btn.classList.toggle("affordable", canAfford);
-        ref.btn.textContent = `強化する（${item.cost} 星屑）`;
+        btn.classList.toggle("selected", selectedRelicNodeId === node.id);
+        btn.classList.toggle("locked", !available);
+        btn.classList.toggle("owned", owned);
+        btn.classList.toggle("affordable", canAfford);
     });
+
+    const node = RELIC_NODE_MAP[selectedRelicNodeId] || RELIC_NODES[0];
+    if (!node) return;
+
+    const available = isRelicNodeAvailable(node);
+    const owned = node.isCore ? (state.coreRank || 0) > 0 : Boolean(state.unlockedRelicNodes[node.id]);
+    const cost = getRelicNodeCost(node);
+
+    inspectorTitleEl.textContent = node.isCore
+        ? `${node.icon} ${node.name}（現在 Lv.${state.coreRank || 0}）`
+        : `${node.icon} ${node.name}`;
+    inspectorDescEl.textContent = node.desc;
+
+    if (!available) {
+        inspectorActionBtn.disabled = true;
+        inspectorActionBtn.textContent = "前提ノード未解放";
+    } else if (!node.isCore && owned) {
+        inspectorActionBtn.disabled = true;
+        inspectorActionBtn.textContent = "解放済み";
+    } else {
+        inspectorActionBtn.disabled = state.stardust < cost;
+        inspectorActionBtn.textContent = node.isCore
+            ? `炉心強化（${cost} 星屑）`
+            : `解放（${cost} 星屑）`;
+    }
 }
 
 function getFloorRate(index) {
@@ -665,6 +1035,12 @@ function applyOfflineEarnings() {
             state.money += earned;
             state.totalEarned += earned;
             state.idleEarned += earned;
+
+            FLOORS.forEach((f, idx) => {
+                if (state[f.openKey] && state[f.kushaKey] > 0) {
+                    addMineralForFloor(f, Math.floor(cappedSec * state[f.kushaKey] * 0.2 * (idx + 1)));
+                }
+            });
 
             const capNote = elapsedSec > maxSec ? "（上限24時間分を適用）" : "";
             offlineTimeText.textContent = `離れていた時間: ${formatDuration(cappedSec)}${capNote}`;
@@ -807,6 +1183,14 @@ function initUpgradePanel() {
 }
 
 function updateUpgradePanel() {
+    if (state.prospectCooldown > 0) {
+        btnProspect.disabled = true;
+        btnProspect.textContent = `💎 発掘中 (${Math.ceil(state.prospectCooldown)}s)`;
+    } else {
+        btnProspect.disabled = false;
+        btnProspect.textContent = `💎 鉱脈発掘 (+${formatMoney(getProspectReward())})`;
+    }
+
     if (currentMainScreen !== "play") return;
 
     reincarnationCountLabel.textContent = String(state.reincarnationCount);
@@ -852,6 +1236,7 @@ Pcanvas.addEventListener("pointerdown", (e) => {
     state.totalEarned += gain;
     state.clickEarned += gain;
     state.totalClicks += 1;
+    addMineralForFloor(f, 1);
     floorShakes[floorIdx] = 7;
     popups.push({
         x: px,
@@ -870,8 +1255,8 @@ function renderStatus() {
     const midY = Scanvas.height / 2;
     const effectiveClick = Math.floor(state.clickPower * getClickMultiplierFromRelics());
     word(Sctx, `💰 ${formatMoney(state.money)}`, "#ffeb3b", 20, midY, 20, "left", "middle");
-    word(Sctx, `放置 +${formatMoney(getIncomePerSec())}/秒`, "#37f6ad", Math.max(200, Scanvas.width * 0.34), midY, 15, "left", "middle");
-    word(Sctx, `クリック +${formatMoney(effectiveClick)}`, "#90caf9", Math.max(355, Scanvas.width * 0.58), midY, 15, "left", "middle");
+    word(Sctx, `放置 +${formatMoney(getIncomePerSec())}/秒`, "#37f6ad", Math.max(195, Scanvas.width * 0.32), midY, 15, "left", "middle");
+    word(Sctx, `クリック +${formatMoney(effectiveClick)}`, "#90caf9", Math.max(345, Scanvas.width * 0.56), midY, 15, "left", "middle");
 }
 
 function renderPlay(dt) {
@@ -992,24 +1377,41 @@ function updateStatsScreen() {
 // メインループ
 // ==========================================
 initUpgradePanel();
-initRelicScreen();
+initRelicTreeUI();
+initMineralsScreen();
 syncSettingsUI();
+syncMenuLockState();
 applyOfflineEarnings();
 updateUpgradePanel();
 
 let lastTime = performance.now();
 let saveTimer = 0;
+let mineralTickTimer = 0;
 
 function loop(now) {
     const dt = (now - lastTime) / 1000;
     lastTime = now;
     animTime += dt;
 
+    if (state.prospectCooldown > 0) {
+        state.prospectCooldown = Math.max(0, state.prospectCooldown - dt);
+    }
+
     const passive = getIncomePerSec() * dt;
     if (passive > 0) {
         state.money += passive;
         state.totalEarned += passive;
         state.idleEarned += passive;
+    }
+
+    mineralTickTimer += dt;
+    if (mineralTickTimer >= 1) {
+        mineralTickTimer -= 1;
+        FLOORS.forEach((f, idx) => {
+            if (state[f.openKey] && state[f.kushaKey] > 0) {
+                addMineralForFloor(f, Math.max(1, Math.floor(state[f.kushaKey] * 0.25)) * (idx + 1 > 3 ? 2 : 1));
+            }
+        });
     }
 
     saveTimer += dt;
@@ -1022,6 +1424,7 @@ function loop(now) {
     renderPlay(dt);
     updateUpgradePanel();
     updateRelicScreen();
+    updateMineralsScreen();
     updateStatsScreen();
 
     requestAnimationFrame(loop);
